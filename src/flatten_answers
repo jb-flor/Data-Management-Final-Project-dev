@@ -1,0 +1,34 @@
+from pathlib import Path
+import re
+import pandas as pd
+
+# finds folder
+ROOT = next(Path("data/raw").glob("wordle-answers*"))
+OUT = Path("data/cleaned/wordle_answers.csv")   
+
+rows = []
+for f in ROOT.rglob("*"):
+    if not f.is_file() or ".git" in f.parts:
+        continue
+    # Path must end in year/month/day
+    m = re.search(r"(20\d{2})[/\\](\d{1,2})[/\\](\d{1,2})$", str(f))
+    if not m:
+        continue  # skips README, LICENSE, others.
+    year, month, day = map(int, m.groups())
+    word = f.read_text(encoding="utf-8").strip().lower()
+    rows.append({"puzzle_date": f"{year:04d}-{month:02d}-{day:02d}",
+                 "answer": word,
+                 "source_file": str(f.relative_to(ROOT))})
+
+print(f"Found {len(rows)} files under {ROOT}")
+df = pd.DataFrame(rows).sort_values("puzzle_date").reset_index(drop=True)
+
+# Sanity checks
+assert df["puzzle_date"].is_unique, "Duplicate dates found"
+bad = df[~df["answer"].str.fullmatch(r"[a-z]{5}")]
+print(f"{len(df)} answers, {df.puzzle_date.min()} to {df.puzzle_date.max()}")
+print(f"{len(bad)} rows with unexpected format:\n", bad)
+
+OUT.parent.mkdir(parents=True, exist_ok=True)
+df.to_csv(OUT, index=False)
+print(f"Saved to {OUT}")
